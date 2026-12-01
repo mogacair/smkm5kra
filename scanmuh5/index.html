@@ -17,6 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
@@ -26,7 +27,7 @@
     <div class="header-brand">
       <div class="brand-badge">M5</div>
       <div>
-        <h1>ScanMuh5 <small id="app-version-tag" class="version-tag">v1.4</small></h1>
+        <h1>ScanMuh5 <small id="app-version-tag" class="version-tag">v1.6</small></h1>
         <p>SMK Muhammadiyah 5 Karanganyar</p>
       </div>
     </div>
@@ -166,7 +167,7 @@
       <div class="card">
         <h2>Cetak Kartu Pelajar (PDF Ukuran KTP)</h2>
         <p class="helper-note">
-          Setiap 1 halaman PDF berukuran <strong>85,6 mm × 53,98 mm</strong> (standar kartu KTP/ID Card) memuat Logo SMK, Nama SMK, Foto, NISN, Nama, TTL, Alamat, dan QR Code persegi untuk pemakaian 3 tahun.
+          Setiap 1 halaman PDF berukuran <strong>85,6 mm × 53,98 mm</strong> (standar kartu KTP/ID Card) memuat Logo SMK, Nama SMK, Foto, NISN, Nama, TTL, Alamat, dan QR Code persegi besar untuk pemakaian 3 tahun.
         </p>
 
         <div class="filter-row">
@@ -193,38 +194,64 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 5: LAPORAN & WA ORTU ==================== -->
+    <!-- ==================== TAB 5: LAPORAN MINGGUAN WA & PDF BULANAN ==================== -->
     <section id="tab-laporan" class="tab-section">
+      <!-- Bagian A: Laporan Mingguan Orang Tua via WhatsApp -->
       <div class="card">
-        <h2>Laporan Kegiatan Per Siswa</h2>
+        <h2>Laporan Mingguan Orang Tua (WA)</h2>
+        <p class="helper-note">
+          Menampilkan rekap kegiatan harian siswa (<strong>Senin–Jumat</strong>) beserta jam pelaksanaan. Tombol kirim WhatsApp otomatis muncul setiap <strong>hari Jumat</strong>.
+        </p>
 
         <div class="form-group">
           <label for="laporan-siswa-select">Pilih Siswa</label>
           <select id="laporan-siswa-select" class="input-lg"></select>
         </div>
 
-        <div class="form-row-2">
-          <div class="form-group">
-            <label for="laporan-tgl-mulai">Dari Tanggal</label>
-            <input type="date" id="laporan-tgl-mulai" />
-          </div>
-          <div class="form-group">
-            <label for="laporan-tgl-selesai">Sampai Tanggal</label>
-            <input type="date" id="laporan-tgl-selesai" />
-          </div>
+        <div class="form-group">
+          <label for="laporan-minggu-ref">Pilih Tanggal dalam Minggu Laporan</label>
+          <input type="date" id="laporan-minggu-ref" />
+          <small id="laporan-minggu-label" class="week-range-label"></small>
         </div>
 
         <div id="laporan-summary-box" class="summary-panel hidden"></div>
 
-        <button id="btn-share-wa" class="btn btn-whatsapp btn-block btn-lg" disabled>
-          Kirim Laporan ke WhatsApp Orang Tua
+        <!-- Info khusus di luar hari Jumat -->
+        <div id="wa-friday-notice" class="friday-notice hidden">
+          <div>📅 Tombol kirim laporan WhatsApp mingguan otomatis muncul setiap <strong>hari Jumat</strong>.</div>
+          <label class="test-toggle-label">
+            <input type="checkbox" id="toggle-wa-test-mode" />
+            <span>Tampilkan tombol WA sekarang (Mode Uji Coba)</span>
+          </label>
+        </div>
+
+        <button id="btn-share-wa" class="btn btn-whatsapp btn-block btn-lg hidden" disabled>
+          Kirim Laporan Mingguan ke WhatsApp Orang Tua
         </button>
       </div>
 
+      <!-- Bagian B: Rekap PDF Bulanan Seluruh Siswa -->
       <div class="card">
-        <h3>Detail Riwayat Aktivitas</h3>
+        <h2>Rekap PDF Bulanan (Seluruh Siswa)</h2>
+        <p class="helper-note">
+          Mencetak tabel seluruh siswa beserta kegiatan dan waktu pelaksanaannya per bulan. Kegiatan yang terlewat otomatis ditandai <strong>merah tebal</strong> (<em>Tidak datang / Tidak melaksanakan / Pulang lebih awal</em>).
+        </p>
+
+        <div class="form-group">
+          <label for="laporan-bulan-input">Pilih Bulan Rekap</label>
+          <input type="month" id="laporan-bulan-input" class="input-lg" />
+        </div>
+
+        <button id="btn-export-pdf-bulanan" class="btn btn-primary btn-block btn-lg">
+          📄 Cetak Rekap PDF Bulanan (Seluruh Siswa)
+        </button>
+      </div>
+
+      <!-- Bagian C: Rincian Harian Siswa pada Minggu Terpilih -->
+      <div class="card">
+        <h3>Rincian Harian Minggu Terpilih</h3>
         <div id="laporan-history-list" class="list-stack">
-          <p class="empty-state">Pilih siswa di atas untuk melihat rincian kegiatan.</p>
+          <p class="empty-state">Pilih siswa di atas untuk melihat rincian kegiatan harian.</p>
         </div>
       </div>
     </section>
@@ -234,7 +261,7 @@
       <div class="card">
         <h2>Pembaruan Aplikasi & Cache</h2>
         <p class="helper-note">
-          Versi terpasang saat ini: <strong id="settings-version-text">v1.4</strong>. Tekan tombol di bawah saat online untuk membersihkan cache dan mengunduh pembaruan terbaru dari GitHub tanpa menghapus data siswa.
+          Versi terpasang saat ini: <strong id="settings-version-text">v1.6</strong>. Tekan tombol di bawah saat online untuk membersihkan cache dan mengunduh pembaruan terbaru dari GitHub tanpa menghapus data siswa.
         </p>
         <button id="btn-settings-refresh" class="btn btn-primary btn-block">
           ↻ Bersihkan Cache & Update Versi
