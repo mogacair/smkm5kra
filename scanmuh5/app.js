@@ -3,7 +3,7 @@
    Offline-First PWA (Data Dummy Auto-Restore di github.io + Force Update)
    ========================================================================== */
 
-const APP_VERSION = "v1.4";
+const APP_VERSION = "v1.5";
 const AUTO_SEED_DUMMY_ON_GITHUB = true; // Ubah ke false jika sudah dipakai produksi penuh
 
 const DB_NAME = "ScanMuh5_DB";
