@@ -885,105 +885,129 @@ async function renderKartuTab() {
 }
 
 async function drawStudentCardPage(doc, student, logoDataUrl) {
+  // Ukuran standar KTP / ID Card: 85.6 mm x 53.98 mm
   const W = 85.6;
   const H = 53.98;
 
+  // Latar belakang canvas putih bersih
   doc.setFillColor(255, 255, 255);
   doc.rect(0, 0, W, H, "F");
 
+  // Header Hijau Muhammadiyah (ringkas agar tinggi canvas putih maksimal)
   doc.setFillColor(6, 95, 70);
-  doc.rect(0, 0, W, 11.5, "F");
+  doc.rect(0, 0, W, 9.5, "F");
 
+  // Garis aksen emas (Canvas putih dimulai y = 10.0 s.d. 53.98 -> tinggi 43.98 mm)
   doc.setFillColor(245, 158, 11);
-  doc.rect(0, 11.5, W, 0.7, "F");
+  doc.rect(0, 9.5, W, 0.5, "F");
 
+  // Logo Sekolah
   if (logoDataUrl) {
     try {
-      doc.addImage(logoDataUrl, "PNG", 2.5, 1.5, 8.5, 8.5);
+      const logoFormat = logoDataUrl.includes("image/jpeg") ? "JPEG" : "PNG";
+      doc.addImage(logoDataUrl, logoFormat, 2.2, 1.0, 7.5, 7.5);
     } catch (_) {}
   } else {
     doc.setFillColor(251, 191, 36);
-    doc.circle(6.75, 5.75, 4, "F");
+    doc.circle(6.0, 4.75, 3.5, "F");
     doc.setTextColor(6, 78, 59);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(6.5);
-    doc.text("M5", 6.75, 6.5, { align: "center" });
+    doc.setFontSize(6);
+    doc.text("M5", 6.0, 5.4, { align: "center" });
   }
 
+  // Judul Kartu & Nama SMK
   doc.setTextColor(253, 230, 138);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(6);
-  doc.text("KARTU PELAJAR", 12.8, 4.7);
+  doc.setFontSize(5.5);
+  doc.text("KARTU PELAJAR", 11.2, 3.8);
 
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(7.4);
-  doc.text("SMK MUHAMMADIYAH 5 KARANGANYAR", 12.8, 9.0);
+  doc.text("SMK MUHAMMADIYAH 5 KARANGANYAR", 11.2, 7.8);
 
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.3);
+  // =========================================================================
+  // SISI KIRI (50% Canvas Putih: x = 0 s.d. 42.8 mm) -> FOTO + BIODATA HITAM
+  // =========================================================================
+
+  // 1. Pas Foto Siswa (kecil rasio 3:4 -> 12 mm x 16 mm, tanpa NISN di bawah foto)
+  doc.setDrawColor(180, 190, 200);
+  doc.setLineWidth(0.25);
   if (student.foto) {
-    doc.addImage(student.foto, "JPEG", 3, 14, 18, 24);
-    doc.rect(3, 14, 18, 24);
+    doc.addImage(student.foto, "JPEG", 2.4, 11.8, 12.0, 16.0);
+    doc.rect(2.4, 11.8, 12.0, 16.0);
   } else {
     doc.setFillColor(241, 245, 249);
-    doc.rect(3, 14, 18, 24, "FD");
-    doc.setTextColor(100, 116, 139);
-    doc.setFontSize(5.5);
-    doc.text("FOTO 3x4", 12, 26.5, { align: "center" });
+    doc.rect(2.4, 11.8, 12.0, 16.0, "FD");
+    doc.setTextColor(0, 0, 0);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(5);
+    doc.text("FOTO", 8.4, 20.2, { align: "center" });
   }
 
-  doc.setFillColor(236, 253, 245);
-  doc.setDrawColor(167, 243, 208);
-  doc.rect(3, 39.2, 18, 5.5, "FD");
-  doc.setTextColor(6, 78, 59);
+  // 2. Nama & NISN di sebelah kanan foto (x = 15.8 s.d. 41.6 -> lebar 25.8 mm)
+  doc.setTextColor(0, 0, 0);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(6);
-  doc.text(String(student.nisn), 12, 42.7, { align: "center" });
+  doc.setFontSize(7.0);
+  const namaLines = doc.splitTextToSize(student.nama.toUpperCase(), 25.8).slice(0, 3);
+  doc.text(namaLines, 15.8, 14.3);
 
-  let yCursor = 16.8;
-  doc.setTextColor(15, 23, 42);
+  const yNisnLabel = 14.3 + namaLines.length * 3.0 + 1.0;
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.5);
-  const namaLines = doc.splitTextToSize(student.nama.toUpperCase(), 37.5).slice(0, 2);
-  doc.text(namaLines, 23, yCursor);
-  yCursor += namaLines.length * 3.3 + 1.2;
+  doc.setFontSize(5.3);
+  doc.text("NISN", 15.8, yNisnLabel);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(6);
-  doc.setTextColor(71, 85, 105);
-  doc.text(`NISN : ${student.nisn}`, 23, yCursor);
-  yCursor += 3.4;
+  doc.setFontSize(6.6);
+  doc.text(String(student.nisn), 15.8, yNisnLabel + 2.7);
 
-  const ttlLines = doc.splitTextToSize(`TTL : ${student.ttl || "-"}`, 37.5).slice(0, 2);
-  doc.text(ttlLines, 23, yCursor);
-  yCursor += ttlLines.length * 3.0 + 0.6;
-
-  const alamatLines = doc
-    .splitTextToSize(`Alamat : ${student.alamat || "-"}`, 37.5)
-    .slice(0, 3);
-  doc.text(alamatLines, 23, yCursor);
-
-  const qrDataUrl = await generateQRDataURL(student.nisn, 260);
-  doc.setFillColor(255, 255, 255);
+  // Garis pemisah tipis antara bagian atas dan detail TTL/Alamat
   doc.setDrawColor(203, 213, 225);
-  doc.rect(61.5, 13.8, 21.6, 21.6, "FD");
-  if (qrDataUrl) {
-    doc.addImage(qrDataUrl, "PNG", 62.3, 14.6, 20, 20);
-  }
+  doc.setLineWidth(0.2);
+  doc.line(2.4, 29.4, 41.6, 29.4);
 
-  doc.setTextColor(6, 95, 70);
+  // 3. Detail TTL & Alamat penuh selebar sisi kiri (lebar 39.2 mm, warna HITAM)
+  let yDetail = 32.6;
+  doc.setTextColor(0, 0, 0);
+
+  // TTL
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(5);
-  doc.text("SCAN KEHADIRAN", 72.3, 38.2, { align: "center" });
+  doc.setFontSize(5.3);
+  doc.text("TEMPAT, TANGGAL LAHIR", 2.4, yDetail);
+  yDetail += 2.7;
 
-  doc.setFillColor(241, 245, 249);
-  doc.rect(0, 48.8, W, 5.18, "F");
-  doc.setTextColor(71, 85, 105);
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(5);
-  doc.text("Kartu Identitas Resmi Siswa • SMK Muhammadiyah 5 Karanganyar", W / 2, 52.0, {
-    align: "center",
-  });
+  doc.setFontSize(6.3);
+  const ttlLines = doc.splitTextToSize(student.ttl || "-", 39.2).slice(0, 2);
+  doc.text(ttlLines, 2.4, yDetail);
+  yDetail += ttlLines.length * 2.8 + 1.4;
+
+  // Alamat
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(5.3);
+  doc.text("ALAMAT", 2.4, yDetail);
+  yDetail += 2.7;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(6.3);
+  const alamatLines = doc.splitTextToSize(student.alamat || "-", 39.2).slice(0, 3);
+  doc.text(alamatLines, 2.4, yDetail);
+
+  // =========================================================================
+  // SISI KANAN (50% Canvas Putih: x = 42.8 s.d. 85.6 mm) -> QR CODE BESAR
+  // =========================================================================
+  const qrDataUrl = await generateQRDataURL(student.nisn, 400);
+
+  // Bingkai & quiet zone putih 41.0 mm x 41.0 mm (mengisi penuh 50% kanan canvas putih)
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.25);
+  doc.rect(43.2, 11.4, 41.0, 41.0, "FD");
+
+  // Gambar QR Code besar 39.4 mm x 39.4 mm
+  if (qrDataUrl) {
+    doc.addImage(qrDataUrl, "PNG", 44.0, 12.2, 39.4, 39.4);
+  }
 }
 
 async function generatePDFForStudents(studentList, fileName) {
