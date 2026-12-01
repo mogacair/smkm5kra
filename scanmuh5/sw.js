@@ -1,4 +1,4 @@
-const CACHE_NAME = "scanmuh5-cache-v5";
+const CACHE_NAME = "scanmuh5-cache-v6";
 
 const ASSETS_TO_CACHE = [
   "./",
@@ -12,6 +12,7 @@ const ASSETS_TO_CACHE = [
   "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js",
   "https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js",
   "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js",
+  "https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js",
   "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"
 ];
 
@@ -52,7 +53,6 @@ self.addEventListener("fetch", (event) => {
   const reqUrl = new URL(event.request.url);
   const isSameOrigin = reqUrl.origin === self.location.origin;
 
-  // Network-First untuk file lokal agar pembaruan versi lebih cepat diterima saat online
   if (isSameOrigin && !reqUrl.pathname.endsWith(".png")) {
     event.respondWith(
       fetch(event.request)
@@ -70,7 +70,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-First untuk library CDN dan gambar ikon
   event.respondWith(
     caches.match(event.request).then((cached) => {
       return (
