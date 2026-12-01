@@ -1,10 +1,13 @@
 /* ==========================================================================
    ScanMuh5 - SMK Muhammadiyah 5 Karanganyar
-   Offline-First PWA (Data Dummy Auto-Restore di github.io + Force Update)
+   Offline-First PWA v1.6
+   - Kartu Pelajar PDF ukuran KTP (QR 50% kanan, teks hitam, tanpa NISN bawah foto)
+   - Laporan WA Mingguan (Senin-Jumat, tombol otomatis muncul hari Jumat)
+   - Rekap PDF Bulanan seluruh siswa dengan keterangan merah tebal
    ========================================================================== */
 
-const APP_VERSION = "v1.5";
-const AUTO_SEED_DUMMY_ON_GITHUB = true; // Ubah ke false jika sudah dipakai produksi penuh
+const APP_VERSION = "v1.6";
+const AUTO_SEED_DUMMY_ON_GITHUB = true; // Ubah ke false jika sudah produksi penuh
 
 const DB_NAME = "ScanMuh5_DB";
 const DB_VERSION = 1;
@@ -102,17 +105,14 @@ function createDummyPhotoDataURL(initials, bgHex) {
   canvas.height = 400;
   const ctx = canvas.getContext("2d");
 
-  // Latar belakang merah/biru khas pas foto sekolah
   ctx.fillStyle = bgHex;
   ctx.fillRect(0, 0, 300, 400);
 
-  // Siluet bahu seragam
   ctx.fillStyle = "#ffffff";
   ctx.beginPath();
   ctx.arc(150, 395, 115, Math.PI, 0);
   ctx.fill();
 
-  // Lingkaran kepala/inisial
   ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
   ctx.beginPath();
   ctx.arc(150, 165, 76, 0, Math.PI * 2);
@@ -124,7 +124,6 @@ function createDummyPhotoDataURL(initials, bgHex) {
   ctx.textBaseline = "middle";
   ctx.fillText(initials, 150, 170);
 
-  // Label kecil penanda dummy
   ctx.fillStyle = "rgba(0,0,0,0.35)";
   ctx.fillRect(0, 362, 300, 38);
   ctx.fillStyle = "#fde68a";
@@ -138,7 +137,6 @@ async function seedDummyDataIfNeeded() {
   const isGithubPages = window.location.hostname.endsWith("github.io");
   const existingStudents = await dbGetAll("students");
 
-  // Muncul kembali setiap kali dibuka dari github.io, atau saat database lokal masih kosong
   const shouldSeed =
     (AUTO_SEED_DUMMY_ON_GITHUB && isGithubPages) || existingStudents.length === 0;
 
@@ -192,15 +190,15 @@ async function seedDummyDataIfNeeded() {
     },
   ];
 
-  // Kembalikan data dummy ke kondisi awal tanpa menghapus data siswa asli
   for (const s of dummyStudents) {
     await dbPut("students", s);
   }
 
-  // Tambahkan contoh log hari ini agar fitur laporan & WA bisa langsung diuji
+  // Contoh log dummy agar status merah tebal (Tidak datang / Tidak melaksanakan / Pulang lebih awal) langsung terlihat saat uji coba
   const today = getTodayISO();
   const existingLogs = await dbGetAll("logs");
   const sampleLogs = [
+    // Ahmad Fauzi: lengkap 3 kegiatan
     {
       nisn: "0081000001",
       nama_siswa: "Ahmad Fauzi Pratama",
@@ -220,14 +218,53 @@ async function seedDummyDataIfNeeded() {
       status: "Hadir",
     },
     {
+      nisn: "0081000001",
+      nama_siswa: "Ahmad Fauzi Pratama",
+      activity_id: "act_pulang",
+      activity_nama: "Pulang",
+      tanggal: today,
+      waktu: "15:12:30",
+      status: "Hadir",
+    },
+    // Siti Nurhaliza: datang & pulang, tidak sholat duha -> "Tidak melaksanakan"
+    {
       nisn: "0081000002",
       nama_siswa: "Siti Nurhaliza",
       activity_id: "act_kedatangan",
       activity_nama: "Kedatangan",
       tanggal: today,
-      waktu: "06:52:40",
+      waktu: "06:55:40",
       status: "Hadir",
     },
+    {
+      nisn: "0081000002",
+      nama_siswa: "Siti Nurhaliza",
+      activity_id: "act_pulang",
+      activity_nama: "Pulang",
+      tanggal: today,
+      waktu: "15:08:11",
+      status: "Hadir",
+    },
+    // Dewi Lestari: datang & duha, belum/tidak scan pulang -> "Pulang lebih awal"
+    {
+      nisn: "0081000004",
+      nama_siswa: "Dewi Lestari",
+      activity_id: "act_kedatangan",
+      activity_nama: "Kedatangan",
+      tanggal: today,
+      waktu: "06:50:15",
+      status: "Hadir",
+    },
+    {
+      nisn: "0081000004",
+      nama_siswa: "Dewi Lestari",
+      activity_id: "act_duha",
+      activity_nama: "Sholat Duha",
+      tanggal: today,
+      waktu: "09:25:00",
+      status: "Hadir",
+    },
+    // Bagus Setiawan & Rizky Ramadhan: belum scan -> "Tidak datang"
   ];
 
   for (const log of sampleLogs) {
@@ -261,13 +298,10 @@ async function forceRefreshAndUpdate() {
   if (headerBtn) headerBtn.textContent = "Memuat...";
 
   try {
-    // 1. Hapus seluruh Cache Storage Service Worker
     if ("caches" in window) {
       const cacheNames = await caches.keys();
       await Promise.all(cacheNames.map((name) => caches.delete(name)));
     }
-
-    // 2. Lepas Service Worker lama agar versi baru langsung terpasang
     if ("serviceWorker" in navigator) {
       const registrations = await navigator.serviceWorker.getRegistrations();
       await Promise.all(registrations.map((reg) => reg.unregister()));
@@ -276,29 +310,98 @@ async function forceRefreshAndUpdate() {
     console.warn("Gagal membersihkan sebagian cache:", err);
   }
 
-  // 3. Muat ulang langsung dari server (bypass HTTP cache)
   const cleanPath = window.location.origin + window.location.pathname;
   window.location.replace(`${cleanPath}?update=${Date.now()}`);
 }
 
-// ==================== 2. UTILITAS UMUM & AUDIO ====================
-function getTodayISO() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
+// ==================== 2. UTILITAS TANGGAL, STATUS & AUDIO ====================
+const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const BULAN_ID = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+];
+
+function dateToISO(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const d = String(dateObj.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
 
+function getTodayISO() {
+  return dateToISO(new Date());
+}
+
 function getNowTime() {
-  const now = new Date();
-  return now.toTimeString().slice(0, 8);
+  return new Date().toTimeString().slice(0, 8);
 }
 
 function formatDateID(isoDate) {
   if (!isoDate) return "-";
   const [y, m, d] = isoDate.split("-");
   return `${d}/${m}/${y}`;
+}
+
+function formatDayDateID(isoDate) {
+  if (!isoDate) return "-";
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return `${HARI_ID[dt.getDay()]}, ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
+}
+
+function getWeekMondayToFriday(refIsoDate) {
+  const [y, m, d] = (refIsoDate || getTodayISO()).split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  const day = dt.getDay(); // 0 = Minggu, 1 = Senin, ..., 5 = Jumat, 6 = Sabtu
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(dt);
+  monday.setDate(dt.getDate() + diffToMonday);
+
+  const days = [];
+  for (let i = 0; i < 5; i++) {
+    const cur = new Date(monday);
+    cur.setDate(monday.getDate() + i);
+    days.push(dateToISO(cur));
+  }
+  return days; // [Senin, Selasa, Rabu, Kamis, Jumat]
+}
+
+/**
+ * Evaluasi status kegiatan per siswa per tanggal:
+ * - Kedatangan tidak scan -> "Tidak datang" (merah tebal)
+ * - Pulang tidak scan / scan lebih awal dari jam mulai -> "Pulang lebih awal" (merah tebal)
+ * - Kegiatan lain tidak scan -> "Tidak melaksanakan" (merah tebal)
+ * - Jika dilaksanakan tepat waktu -> jam pelaksanaan (HH:MM)
+ */
+function evaluateActivityStatus(activity, log) {
+  const lowerName = (activity.nama || "").toLowerCase();
+  const isKedatangan =
+    activity.id === "act_kedatangan" || lowerName.includes("datang");
+  const isPulang =
+    activity.id === "act_pulang" || lowerName.includes("pulang");
+
+  if (log) {
+    const jamPendek = (log.waktu || "").slice(0, 5);
+    // Jika kegiatan Pulang punya jam mulai & siswa scan sebelum jam mulai -> Pulang lebih awal
+    if (isPulang && activity.mulai && jamPendek && jamPendek < activity.mulai) {
+      return {
+        text: `Pulang lebih awal (${jamPendek})`,
+        isAlert: true,
+      };
+    }
+    return {
+      text: jamPendek || "Hadir",
+      isAlert: false,
+    };
+  }
+
+  if (isKedatangan) {
+    return { text: "Tidak datang", isAlert: true };
+  }
+  if (isPulang) {
+    return { text: "Pulang lebih awal", isAlert: true };
+  }
+  return { text: "Tidak melaksanakan", isAlert: true };
 }
 
 function playBeep(type = "success") {
@@ -843,7 +946,7 @@ window.hapusKegiatan = async function (id) {
   await renderKegiatanList();
 };
 
-// ==================== 7. CETAK KARTU PELAJAR PDF (UKURAN KTP) ====================
+// ==================== 7. CETAK KARTU PELAJAR PDF (UKURAN KTP - v1.5) ====================
 async function renderKartuTab() {
   const students = await dbGetAll("students");
   students.sort((a, b) => a.nama.localeCompare(b.nama));
@@ -885,23 +988,18 @@ async function renderKartuTab() {
 }
 
 async function drawStudentCardPage(doc, student, logoDataUrl) {
-  // Ukuran standar KTP / ID Card: 85.6 mm x 53.98 mm
   const W = 85.6;
   const H = 53.98;
 
-  // Latar belakang canvas putih bersih
   doc.setFillColor(255, 255, 255);
   doc.rect(0, 0, W, H, "F");
 
-  // Header Hijau Muhammadiyah (ringkas agar tinggi canvas putih maksimal)
   doc.setFillColor(6, 95, 70);
   doc.rect(0, 0, W, 9.5, "F");
 
-  // Garis aksen emas (Canvas putih dimulai y = 10.0 s.d. 53.98 -> tinggi 43.98 mm)
   doc.setFillColor(245, 158, 11);
   doc.rect(0, 9.5, W, 0.5, "F");
 
-  // Logo Sekolah
   if (logoDataUrl) {
     try {
       const logoFormat = logoDataUrl.includes("image/jpeg") ? "JPEG" : "PNG";
@@ -916,7 +1014,6 @@ async function drawStudentCardPage(doc, student, logoDataUrl) {
     doc.text("M5", 6.0, 5.4, { align: "center" });
   }
 
-  // Judul Kartu & Nama SMK
   doc.setTextColor(253, 230, 138);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(5.5);
@@ -926,11 +1023,7 @@ async function drawStudentCardPage(doc, student, logoDataUrl) {
   doc.setFontSize(7.4);
   doc.text("SMK MUHAMMADIYAH 5 KARANGANYAR", 11.2, 7.8);
 
-  // =========================================================================
-  // SISI KIRI (50% Canvas Putih: x = 0 s.d. 42.8 mm) -> FOTO + BIODATA HITAM
-  // =========================================================================
-
-  // 1. Pas Foto Siswa (kecil rasio 3:4 -> 12 mm x 16 mm, tanpa NISN di bawah foto)
+  // SISI KIRI (50% Canvas Putih): Foto kecil + Biodata Hitam Pekat
   doc.setDrawColor(180, 190, 200);
   doc.setLineWidth(0.25);
   if (student.foto) {
@@ -945,7 +1038,6 @@ async function drawStudentCardPage(doc, student, logoDataUrl) {
     doc.text("FOTO", 8.4, 20.2, { align: "center" });
   }
 
-  // 2. Nama & NISN di sebelah kanan foto (x = 15.8 s.d. 41.6 -> lebar 25.8 mm)
   doc.setTextColor(0, 0, 0);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7.0);
@@ -961,16 +1053,13 @@ async function drawStudentCardPage(doc, student, logoDataUrl) {
   doc.setFontSize(6.6);
   doc.text(String(student.nisn), 15.8, yNisnLabel + 2.7);
 
-  // Garis pemisah tipis antara bagian atas dan detail TTL/Alamat
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.2);
   doc.line(2.4, 29.4, 41.6, 29.4);
 
-  // 3. Detail TTL & Alamat penuh selebar sisi kiri (lebar 39.2 mm, warna HITAM)
   let yDetail = 32.6;
   doc.setTextColor(0, 0, 0);
 
-  // TTL
   doc.setFont("helvetica", "bold");
   doc.setFontSize(5.3);
   doc.text("TEMPAT, TANGGAL LAHIR", 2.4, yDetail);
@@ -982,7 +1071,6 @@ async function drawStudentCardPage(doc, student, logoDataUrl) {
   doc.text(ttlLines, 2.4, yDetail);
   yDetail += ttlLines.length * 2.8 + 1.4;
 
-  // Alamat
   doc.setFont("helvetica", "bold");
   doc.setFontSize(5.3);
   doc.text("ALAMAT", 2.4, yDetail);
@@ -993,18 +1081,13 @@ async function drawStudentCardPage(doc, student, logoDataUrl) {
   const alamatLines = doc.splitTextToSize(student.alamat || "-", 39.2).slice(0, 3);
   doc.text(alamatLines, 2.4, yDetail);
 
-  // =========================================================================
-  // SISI KANAN (50% Canvas Putih: x = 42.8 s.d. 85.6 mm) -> QR CODE BESAR
-  // =========================================================================
+  // SISI KANAN (50% Canvas Putih): QR Code Besar 41x41 mm
   const qrDataUrl = await generateQRDataURL(student.nisn, 400);
-
-  // Bingkai & quiet zone putih 41.0 mm x 41.0 mm (mengisi penuh 50% kanan canvas putih)
   doc.setFillColor(255, 255, 255);
   doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(0.25);
   doc.rect(43.2, 11.4, 41.0, 41.0, "FD");
 
-  // Gambar QR Code besar 39.4 mm x 39.4 mm
   if (qrDataUrl) {
     doc.addImage(qrDataUrl, "PNG", 44.0, 12.2, 39.4, 39.4);
   }
@@ -1053,7 +1136,26 @@ window.downloadSingleCardPDF = async function (nisn) {
   await generatePDFForStudents([student], `Kartu_${student.nisn}_${student.nama}.pdf`);
 };
 
-// ==================== 8. LAPORAN PER SISWA & SHARE WHATSAPP ====================
+// ==================== 8. LAPORAN MINGGUAN (WA JUMAT) & PDF BULANAN ====================
+function updateWAButtonVisibility() {
+  const isFriday = new Date().getDay() === 5;
+  const testModeChecked = document.getElementById("toggle-wa-test-mode").checked;
+  const noticeEl = document.getElementById("wa-friday-notice");
+  const btnWA = document.getElementById("btn-share-wa");
+
+  if (isFriday) {
+    noticeEl.classList.add("hidden");
+    btnWA.classList.remove("hidden");
+  } else {
+    noticeEl.classList.remove("hidden");
+    if (testModeChecked) {
+      btnWA.classList.remove("hidden");
+    } else {
+      btnWA.classList.add("hidden");
+    }
+  }
+}
+
 async function initLaporanTab() {
   const students = await dbGetAll("students");
   students.sort((a, b) => a.nama.localeCompare(b.nama));
@@ -1070,78 +1172,126 @@ async function initLaporanTab() {
     select.value = prevVal;
   }
 
-  const startInput = document.getElementById("laporan-tgl-mulai");
-  const endInput = document.getElementById("laporan-tgl-selesai");
-  if (!startInput.value) {
-    const today = getTodayISO();
-    startInput.value = today.slice(0, 8) + "01";
-    endInput.value = today;
+  const weekRefInput = document.getElementById("laporan-minggu-ref");
+  if (!weekRefInput.value) {
+    weekRefInput.value = getTodayISO();
   }
 
+  const monthInput = document.getElementById("laporan-bulan-input");
+  if (!monthInput.value) {
+    monthInput.value = getTodayISO().slice(0, 7); // YYYY-MM
+  }
+
+  updateWAButtonVisibility();
   await renderLaporanSiswa();
+}
+
+async function buildWeeklyStudentData(nisn, refDate) {
+  const weekDays = getWeekMondayToFriday(refDate);
+  const activities = await dbGetAll("activities");
+  const allLogs = await dbGetAll("logs");
+  const today = getTodayISO();
+
+  // Tentukan tanggal mana saja di minggu tersebut yang sudah berjalan atau memiliki aktivitas sekolah
+  const activeDatesSet = new Set(allLogs.map((l) => l.tanggal));
+
+  const dailyRecords = weekDays.map((isoDate) => {
+    const isFuture = isoDate > today;
+    const hasAnySchoolLog = activeDatesSet.has(isoDate);
+
+    // Hari belum berjalan
+    if (isFuture) {
+      return { isoDate, statusDay: "future", items: [] };
+    }
+
+    // Hari kerja yang sudah lewat tapi 0 scan di seluruh sekolah (libur / belum dipakai)
+    if (!hasAnySchoolLog && isoDate !== today) {
+      return { isoDate, statusDay: "no_activity", items: [] };
+    }
+
+    const items = activities.map((act) => {
+      const log = allLogs.find(
+        (l) => l.nisn === nisn && l.activity_id === act.id && l.tanggal === isoDate
+      );
+      const evalRes = evaluateActivityStatus(act, log);
+      return {
+        activity: act,
+        timeOrStatus: evalRes.text,
+        isAlert: evalRes.isAlert,
+      };
+    });
+
+    return { isoDate, statusDay: "active", items };
+  });
+
+  return { weekDays, activities, dailyRecords };
 }
 
 async function renderLaporanSiswa() {
   const nisn = document.getElementById("laporan-siswa-select").value;
-  const startDate = document.getElementById("laporan-tgl-mulai").value;
-  const endDate = document.getElementById("laporan-tgl-selesai").value;
+  const refDate = document.getElementById("laporan-minggu-ref").value || getTodayISO();
+  const weekDays = getWeekMondayToFriday(refDate);
+
+  document.getElementById("laporan-minggu-label").textContent =
+    `Periode Minggu: ${formatDayDateID(weekDays[0])} s.d. ${formatDayDateID(weekDays[4])}`;
+
   const summaryBox = document.getElementById("laporan-summary-box");
   const historyList = document.getElementById("laporan-history-list");
   const btnWA = document.getElementById("btn-share-wa");
 
+  updateWAButtonVisibility();
+
   if (!nisn) {
     summaryBox.classList.add("hidden");
     btnWA.disabled = true;
-    historyList.innerHTML = `<p class="empty-state">Pilih siswa di atas untuk melihat rincian kegiatan.</p>`;
+    historyList.innerHTML = `<p class="empty-state">Pilih siswa di atas untuk melihat rincian kegiatan mingguan.</p>`;
     return;
   }
 
   const student = await dbGet("students", nisn);
-  const allLogs = await dbGetAll("logs");
+  const { dailyRecords } = await buildWeeklyStudentData(nisn, refDate);
 
-  const filteredLogs = allLogs.filter((l) => {
-    if (l.nisn !== nisn) return false;
-    if (startDate && l.tanggal < startDate) return false;
-    if (endDate && l.tanggal > endDate) return false;
-    return true;
+  const activeDays = dailyRecords.filter((d) => d.statusDay === "active");
+  let totalOk = 0;
+  let totalAlert = 0;
+  activeDays.forEach((d) => {
+    d.items.forEach((it) => {
+      if (it.isAlert) totalAlert++;
+      else totalOk++;
+    });
   });
-
-  const counts = {};
-  filteredLogs.forEach((l) => {
-    counts[l.activity_nama] = (counts[l.activity_nama] || 0) + 1;
-  });
-
-  const rekapLines = Object.entries(counts)
-    .map(([keg, jml]) => `• ${keg}: <strong>${jml} kali</strong>`)
-    .join("<br/>");
 
   summaryBox.classList.remove("hidden");
   summaryBox.innerHTML = `
-    <div><strong>${student.nama}</strong></div>
-    <div>NISN: ${student.nisn} | WA Ortu: ${student.no_wa_ortu || "Belum diisi"}</div>
+    <div><strong>${student.nama}</strong> (NISN: ${student.nisn})</div>
+    <div>WA Orang Tua: <strong>${student.no_wa_ortu || "Belum diisi"}</strong></div>
     <hr style="margin:8px 0; border:none; border-top:1px solid #cbd5e1;" />
-    <div><strong>Rekap Periode ${formatDateID(startDate)} s.d. ${formatDateID(endDate)}:</strong></div>
-    <div>${rekapLines || "Belum ada catatan kegiatan pada periode ini."}</div>
+    <div>Hari Aktif Minggu Ini: <strong>${activeDays.length} hari</strong></div>
+    <div>Terlaksana: <span class="status-ok">${totalOk}</span> &nbsp;|&nbsp; Catatan Khusus: <span class="status-red-bold">${totalAlert}</span></div>
   `;
 
   btnWA.disabled = false;
 
-  if (filteredLogs.length === 0) {
-    historyList.innerHTML = `<p class="empty-state">Tidak ada catatan scan pada rentang tanggal ini.</p>`;
+  if (activeDays.length === 0) {
+    historyList.innerHTML = `<p class="empty-state">Belum ada catatan aktivitas sekolah pada minggu ini.</p>`;
     return;
   }
 
-  historyList.innerHTML = filteredLogs
-    .slice()
-    .reverse()
+  historyList.innerHTML = activeDays
     .map(
-      (l) => `
-      <div class="item-card">
-        <div class="student-meta">
-          <h4>${l.activity_nama}</h4>
-          <p>Tanggal: ${formatDateID(l.tanggal)} • Pukul ${l.waktu}</p>
-        </div>
-        <span class="badge-info">${l.status}</span>
+      (day) => `
+      <div class="day-report-card">
+        <div class="day-report-title">${formatDayDateID(day.isoDate)}</div>
+        ${day.items
+          .map(
+            (it) => `
+            <div class="day-report-row">
+              <span>${it.activity.nama}</span>
+              <span class="${it.isAlert ? "status-red-bold" : "status-ok"}">${it.timeOrStatus}</span>
+            </div>
+          `
+          )
+          .join("")}
       </div>
     `
     )
@@ -1152,42 +1302,37 @@ async function shareLaporanToWhatsApp() {
   const nisn = document.getElementById("laporan-siswa-select").value;
   if (!nisn) return;
 
+  const refDate = document.getElementById("laporan-minggu-ref").value || getTodayISO();
   const student = await dbGet("students", nisn);
-  const startDate = document.getElementById("laporan-tgl-mulai").value;
-  const endDate = document.getElementById("laporan-tgl-selesai").value;
-  const allLogs = await dbGetAll("logs");
+  const { weekDays, dailyRecords } = await buildWeeklyStudentData(nisn, refDate);
 
-  const filteredLogs = allLogs.filter((l) => {
-    if (l.nisn !== nisn) return false;
-    if (startDate && l.tanggal < startDate) return false;
-    if (endDate && l.tanggal > endDate) return false;
-    return true;
-  });
+  const activeDays = dailyRecords.filter((d) => d.statusDay === "active");
 
-  const counts = {};
-  filteredLogs.forEach((l) => {
-    counts[l.activity_nama] = (counts[l.activity_nama] || 0) + 1;
-  });
-
-  const rekapTeks =
-    Object.entries(counts)
-      .map(([keg, jml]) => `- ${keg}: ${jml} kali`)
-      .join("\n") || "- Belum ada catatan kegiatan";
-
-  const detailTerbaru = filteredLogs
-    .slice(-10)
-    .map((l) => `• ${formatDateID(l.tanggal)} (${l.waktu.slice(0, 5)}) - ${l.activity_nama}`)
-    .join("\n");
+  let rincianHarian = "";
+  if (activeDays.length === 0) {
+    rincianHarian = "_Belum ada catatan kegiatan sekolah pada minggu ini._\n";
+  } else {
+    rincianHarian = activeDays
+      .map((day) => {
+        const barisKegiatan = day.items
+          .map((it) => {
+            const nilai = it.isAlert ? `*${it.timeOrStatus}*` : `Pukul ${it.timeOrStatus}`;
+            return `  • ${it.activity.nama}: ${nilai}`;
+          })
+          .join("\n");
+        return `📅 *${formatDayDateID(day.isoDate)}*\n${barisKegiatan}`;
+      })
+      .join("\n\n");
+  }
 
   const pesan =
-    `*LAPORAN KEGIATAN SISWA*\n` +
+    `*LAPORAN MINGGUAN KEGIATAN SISWA*\n` +
     `*SMK MUHAMMADIYAH 5 KARANGANYAR*\n\n` +
     `Nama : *${student.nama}*\n` +
     `NISN : ${student.nisn}\n` +
-    `Periode : ${formatDateID(startDate)} s.d. ${formatDateID(endDate)}\n\n` +
-    `*Ringkasan Kehadiran Kegiatan:*\n${rekapTeks}\n\n` +
-    (detailTerbaru ? `*Catatan Terbaru:*\n${detailTerbaru}\n\n` : "") +
-    `_Dikirim melalui aplikasi ScanMuh5_`;
+    `Periode : ${formatDateID(weekDays[0])} s.d. ${formatDateID(weekDays[4])}\n\n` +
+    `*Rekap Kegiatan Harian:*\n${rincianHarian}\n\n` +
+    `_Laporan otomatis mingguan melalui aplikasi ScanMuh5_`;
 
   let phone = (student.no_wa_ortu || "").replace(/[^0-9]/g, "");
   if (phone.startsWith("0")) {
@@ -1200,6 +1345,150 @@ async function shareLaporanToWhatsApp() {
     : `https://wa.me/?text=${encodedText}`;
 
   window.open(waUrl, "_blank");
+}
+
+// ==================== 8B. CETAK REKAP PDF BULANAN (SELURUH SISWA) ====================
+async function generateMonthlyPDFReport() {
+  const monthVal = document.getElementById("laporan-bulan-input").value;
+  if (!monthVal) {
+    alert("Pilih bulan laporan terlebih dahulu.");
+    return;
+  }
+
+  const students = await dbGetAll("students");
+  const activities = await dbGetAll("activities");
+  const allLogs = await dbGetAll("logs");
+
+  if (students.length === 0) {
+    alert("Belum ada data siswa untuk dicetak.");
+    return;
+  }
+
+  students.sort((a, b) => a.nama.localeCompare(b.nama));
+
+  // Ambil semua tanggal aktif pada bulan terpilih (yang memiliki minimal 1 log scan)
+  const monthLogs = allLogs.filter((l) => (l.tanggal || "").startsWith(monthVal));
+  const activeDates = [...new Set(monthLogs.map((l) => l.tanggal))].sort();
+
+  if (activeDates.length === 0) {
+    alert("Belum ada catatan scan pada bulan yang dipilih.");
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({
+    orientation: "landscape",
+    unit: "mm",
+    format: "a4",
+  });
+
+  if (typeof doc.autoTable !== "function") {
+    alert("Library tabel PDF belum termuat. Tekan tombol ↻ Update di pojok kanan atas saat online.");
+    return;
+  }
+
+  const [yearStr, monthStr] = monthVal.split("-");
+  const bulanNama = BULAN_ID[parseInt(monthStr, 10) - 1] || monthStr;
+
+  // Judul & Kop Laporan Bulanan
+  doc.setTextColor(6, 95, 70);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(14);
+  doc.text("REKAP LAPORAN KEGIATAN SISWA BULANAN", 148.5, 14, { align: "center" });
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFontSize(11);
+  doc.text("SMK MUHAMMADIYAH 5 KARANGANYAR", 148.5, 20, { align: "center" });
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.text(
+    `Periode: ${bulanNama} ${yearStr}   |   Total Siswa: ${students.length}   |   Hari Aktif: ${activeDates.length} hari`,
+    148.5,
+    26,
+    { align: "center" }
+  );
+
+  // Indeks cepat log: key = `${tanggal}|${nisn}|${activity_id}`
+  const logMap = new Map();
+  monthLogs.forEach((l) => {
+    logMap.set(`${l.tanggal}|${l.nisn}|${l.activity_id}`, l);
+  });
+
+  // Susun Header & Baris Tabel
+  const tableHead = [
+    ["No", "Tanggal", "NISN", "Nama Siswa", ...activities.map((a) => a.nama)],
+  ];
+
+  const tableBody = [];
+  let rowNum = 1;
+
+  for (const isoDate of activeDates) {
+    const labelTanggal = formatDayDateID(isoDate);
+    for (const student of students) {
+      const row = [rowNum++, labelTanggal, student.nisn, student.nama];
+      for (const act of activities) {
+        const log = logMap.get(`${isoDate}|${student.nisn}|${act.id}`);
+        const evalRes = evaluateActivityStatus(act, log);
+        row.push({
+          content: evalRes.text,
+          isAlert: evalRes.isAlert,
+        });
+      }
+      tableBody.push(row);
+    }
+  }
+
+  doc.autoTable({
+    startY: 31,
+    head: tableHead,
+    body: tableBody,
+    theme: "grid",
+    styles: {
+      fontSize: 8,
+      cellPadding: 2.2,
+      textColor: [15, 23, 42],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.2,
+      valign: "middle",
+    },
+    headStyles: {
+      fillColor: [6, 95, 70],
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+      halign: "center",
+    },
+    columnStyles: {
+      0: { halign: "center", cellWidth: 10 },
+      1: { cellWidth: 34 },
+      2: { halign: "center", cellWidth: 26 },
+      3: { cellWidth: 48 },
+    },
+    didParseCell: (data) => {
+      if (data.section === "body" && data.column.index >= 4) {
+        data.cell.styles.halign = "center";
+        const rawCell = data.cell.raw;
+        if (rawCell && rawCell.isAlert) {
+          // Tulisan merah tebal untuk: Tidak datang / Tidak melaksanakan / Pulang lebih awal
+          data.cell.styles.textColor = [220, 38, 38];
+          data.cell.styles.fontStyle = "bold";
+        }
+      }
+    },
+    didDrawPage: (data) => {
+      const pageCount = doc.internal.getNumberOfPages();
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(
+        `Dicetak via ScanMuh5 pada ${new Date().toLocaleString("id-ID")}  —  Halaman ${data.pageNumber} / ${pageCount}`,
+        148.5,
+        204,
+        { align: "center" }
+      );
+    },
+  });
+
+  doc.save(`Rekap_Kegiatan_ScanMuh5_${bulanNama}_${yearStr}.pdf`);
 }
 
 // ==================== 9. PENGATURAN, LOGO & BACKUP GOOGLE SHEETS ====================
@@ -1331,7 +1620,6 @@ function initSettings() {
 
 // ==================== 10. EVENT LISTENERS UTAMA ====================
 document.addEventListener("DOMContentLoaded", async () => {
-  // Bersihkan parameter ?update= dari URL setelah force refresh
   if (window.location.search.includes("update=")) {
     window.history.replaceState({}, document.title, window.location.pathname);
   }
@@ -1350,11 +1638,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
-  // Tombol Force Refresh & Clear Cache (Header & Tab Pengaturan)
+  // Force Refresh & Update Versi
   document.getElementById("btn-force-refresh").addEventListener("click", forceRefreshAndUpdate);
   document.getElementById("btn-settings-refresh").addEventListener("click", forceRefreshAndUpdate);
 
-  // Event Tab Scan
+  // Tab Scan
   document.getElementById("scan-activity-select").addEventListener("change", updateActivityInfo);
   document.getElementById("btn-toggle-camera").addEventListener("click", async () => {
     if (isCameraRunning) {
@@ -1372,7 +1660,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     input.value = "";
   });
 
-  // Event Tab Siswa
+  // Tab Siswa
   document.getElementById("btn-add-siswa").addEventListener("click", () => {
     document.getElementById("modal-siswa-title").textContent = "Tambah Data Siswa";
     document.getElementById("siswa-edit-mode").value = "add";
@@ -1427,7 +1715,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   document.getElementById("search-siswa").addEventListener("input", renderSiswaList);
 
-  // Event Tab Kegiatan
+  // Tab Kegiatan
   document.getElementById("form-kegiatan").addEventListener("submit", async (e) => {
     e.preventDefault();
     const idVal = document.getElementById("kegiatan-id").value || `act_${Date.now()}`;
@@ -1452,7 +1740,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("btn-reset-kegiatan").classList.add("hidden");
   });
 
-  // Event Tab Kartu Pelajar PDF
+  // Tab Kartu Pelajar PDF
   document.getElementById("print-search-siswa").addEventListener("input", renderKartuTab);
   document.getElementById("btn-generate-pdf-bulk").addEventListener("click", async () => {
     const students = await dbGetAll("students");
@@ -1467,9 +1755,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     await generatePDFForStudents(filtered, "Kartu_Pelajar_ScanMuh5.pdf");
   });
 
-  // Event Tab Laporan
+  // Tab Laporan
   document.getElementById("laporan-siswa-select").addEventListener("change", renderLaporanSiswa);
-  document.getElementById("laporan-tgl-mulai").addEventListener("change", renderLaporanSiswa);
-  document.getElementById("laporan-tgl-selesai").addEventListener("change", renderLaporanSiswa);
+  document.getElementById("laporan-minggu-ref").addEventListener("change", renderLaporanSiswa);
+  document.getElementById("toggle-wa-test-mode").addEventListener("change", updateWAButtonVisibility);
   document.getElementById("btn-share-wa").addEventListener("click", shareLaporanToWhatsApp);
+  document.getElementById("btn-export-pdf-bulanan").addEventListener("click", generateMonthlyPDFReport);
 });
