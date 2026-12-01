@@ -232,6 +232,7 @@ input[type="search"],
 input[type="tel"],
 input[type="url"],
 input[type="date"],
+input[type="month"],
 input[type="time"],
 select,
 textarea {
@@ -500,7 +501,7 @@ textarea:focus {
   transition: width 0.15s ease;
 }
 
-/* Summary & Notes */
+/* Summary, Laporan Mingguan & Notes */
 .summary-panel {
   background: #f8fafc;
   border: 1px solid var(--border);
@@ -508,6 +509,77 @@ textarea:focus {
   padding: 12px;
   margin-bottom: 12px;
   font-size: 14px;
+}
+
+.week-range-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary);
+  margin-top: 2px;
+}
+
+.friday-notice {
+  background: #fef9c3;
+  border: 1px solid #facc15;
+  color: #713f12;
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.test-toggle-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #854d0e;
+  cursor: pointer;
+}
+
+.test-toggle-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+
+.day-report-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px;
+  background: #f8fafc;
+}
+
+.day-report-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--primary-dark);
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed #cbd5e1;
+}
+
+.day-report-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  padding: 3px 0;
+  gap: 8px;
+}
+
+.status-ok {
+  color: #15803d;
+  font-weight: 700;
+}
+
+.status-red-bold {
+  color: #dc2626;
+  font-weight: 800;
 }
 
 .helper-note {
